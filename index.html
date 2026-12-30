@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gilt &amp; Dough — Order Management</title>
+
+  <!-- PWA Meta Tags for iPhone Add to Home Screen -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Gilt & Dough" />
+  <meta name="theme-color" content="#6B1D2F" />
+
+  <!-- Google Fonts: Playfair Display (Serif) & Inter (Sans-serif) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            burgundy: {
+              DEFAULT: '#6B1D2F',
+              dark: '#5C1628',
+              light: '#8A2B41',
+            },
+            blush: {
+              DEFAULT: '#F7E2E7',
+              dark: '#F3D5DC',
+              soft: '#FBF0F3',
+            },
+            gold: {
+              DEFAULT: '#C8A24A',
+              dark: '#B89138',
+              light: '#DFC37A',
+            },
+            cream: '#FBF8F5',
+          },
+          fontFamily: {
+            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    html, body {
+      background-color: #FBF8F5;
+      color: #2A1F22;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #FBF8F5; }
+    ::-webkit-scrollbar-thumb { background: #D9C4C9; border-radius: 9999px; }
+
+    /* Official Receipt Print / PDF Styling (A4 + iOS Safari/PWA Safe) */
+    #print-receipt-area {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        height: auto !important;
+      }
+      .no-print, header, main, nav {
+        display: none !important;
+      }
+      #print-receipt-area {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-cream">
+
+  <!-- ==================== GLOBAL LOADING OVERLAY ==================== -->
+  <div id="loading-overlay" class="no-print fixed inset-0 z-50 bg-cream/95 flex flex-col items-center justify-center transition-opacity duration-300">
+    <div class="w-12 h-12 rounded-full border-4 border-blush-dark border-t-burgundy animate-spin mb-4"></div>
+    <h2 class="font-serif text-2xl font-bold text-burgundy tracking-wide">Gilt &amp; Dough</h2>
+    <p class="text-sm text-burgundy/70 mt-1">Connecting to database...</p>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="no-print fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
+
+  <!-- ==================== CUSTOM CONFIRMATION MODAL ==================== -->
+  <div id="confirm-modal" class="no-print fixed inset-0 z-[90] hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-gold/30">
+      <h3 id="confirm-title" class="font-serif text-xl font-bold text-burgundy mb-2">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-gray-600 mb-6"></p>
+      <div class="flex gap-3 justify-end">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition">Cancel</button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-burgundy text-white hover:bg-burgundy-dark transition shadow-sm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOP HEADER ==================== -->
+  <header class="no-print sticky top-0 z-30 bg-burgundy text-white shadow-md border-b-2 border-gold">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-full bg-burgundy-dark border border-gold flex items-center justify-center shrink-0">
+          <span class="font-serif text-gold font-bold text-base tracking-tighter">G&amp;D</span>
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-serif text-xl font-bold leading-tight tracking-wide truncate">Gilt &amp; Dough</h1>
+          <p class="text-[11px] text-blush/90 tracking-wider uppercase truncate">A Little Dough Goes a Long Way.</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1 bg-burgundy-dark/60 p-1 rounded-xl border border-gold/25">
+        <button data-tab="order" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5">New Order</button>
+        <button data-tab="history" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5">Order History</button>
+        <button data-tab="dashboard" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5">Dashboard</button>
+        <button data-tab="dough" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5">Dough Calc</button>
+        <button data-tab="menu" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5">Menu</button>
+      </nav>
+
+      <!-- Sync Status Pill -->
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="sync-status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-burgundy-dark border border-gold/40 text-blush">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="sync-text" class="hidden sm:inline">Synced</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT AREA ==================== -->
+  <main class="no-print flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24 md:pb-10">
+
+    <!-- ==================== TAB 1: NEW ORDER ==================== -->
+    <section id="tab-order" class="tab-panel">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN -->
+        <div class="lg:col-span-7 flex flex-col gap-5">
+
+          <!-- 1. Product Selection Card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-serif text-lg sm:text-xl font-bold text-burgundy">1. Build Order</h2>
+              <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-blush text-burgundy" id="cart-item-count-badge">0 items</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 mb-4" id="category-tabs">
+              <button type="button" data-cat="Large cookies" class="cat-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold border transition text-center leading-tight">
+                Large Cookies<br/><span class="text-[10px] font-normal opacity-80">100–130g</span>
+              </button>
+              <button type="button" data-cat="Mini cookies" class="cat-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold border transition text-center leading-tight">
+                Mini Cookies<br/><span class="text-[10px] font-normal opacity-80">30–40g</span>
+              </button>
+              <button type="button" data-cat="Additional items" class="cat-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold border transition text-center leading-tight">
+                Additional<br/><span class="text-[10px] font-normal opacity-80">Sauces &amp; Cups</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div class="sm:col-span-6">
+                <label for="product-select" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Product</label>
+                <select id="product-select" class="w-full h-12 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold focus:border-gold"></select>
+              </div>
+              <div class="sm:col-span-3">
+                <label for="product-qty" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Quantity</label>
+                <input id="product-qty" type="number" min="1" step="1" value="1" inputmode="numeric" class="w-full h-12 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-semibold text-center focus:outline-none focus:ring-2 focus:ring-gold focus:border-gold" />
+              </div>
+              <div class="sm:col-span-3">
+                <button id="add-to-order-btn" type="button" class="w-full h-12 rounded-xl bg-burgundy hover:bg-burgundy-dark active:scale-[0.98] text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-1.5">
+                  Add
+                </button>
+              </div>
+            </div>
+            <p id="selected-product-desc" class="text-xs text-gray-500 mt-2 hidden"></p>
+            <div id="quick-add-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-4 pt-4 border-t border-blush"></div>
+          </div>
+
+          <!-- 2. Shopping Cart Card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-serif text-lg sm:text-xl font-bold text-burgundy">2. Order Cart</h2>
+              <span class="text-xs text-gray-500" id="cart-cookie-stats">Large: 0 · Mini: 0</span>
+            </div>
+            <div id="cart-list" class="flex flex-col gap-2.5"></div>
+            <div id="cart-free-banner" class="hidden mt-3 p-3 rounded-xl bg-blush border border-gold/60 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🎁</span>
+                <div>
+                  <p class="text-xs font-bold text-burgundy">Buy 9, Get 3 Free Applied!</p>
+                  <p class="text-[11px] text-burgundy/80">Eligible cookies: <span id="eligible-qty-span">0</span></p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-burgundy text-white text-xs font-bold">+<span id="free-qty-badge">0</span> FREE</span>
+            </div>
+          </div>
+
+          <!-- 3. Pricing Rules: Promo, Wholesale, Discount & Delivery -->
+          <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-5 space-y-4">
+            <h2 class="font-serif text-lg sm:text-xl font-bold text-burgundy">3. Promotions, Discount &amp; Pricing</h2>
+
+            <!-- Buy 9 Get 3 Switch -->
+            <div class="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-cream border border-blush-dark">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <p class="text-sm font-bold text-burgundy">Buy 9 cookies, get 3 free</p>
+                  <span id="promo-status-badge" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">OFF</span>
+                </div>
+                <p id="promo-helper-text" class="text-xs text-gray-600 mt-1">Counts Large &amp; Mini cookies together. Excludes Chocolate Sauce &amp; Gilty Minis. Never activates automatically.</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
+                <input id="promo-toggle" type="checkbox" class="sr-only peer" />
+                <div class="w-12 h-7 bg-gray-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-gold rounded-full peer peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-burgundy peer-disabled:opacity-40"></div>
+              </label>
+            </div>
+
+            <!-- Wholesale Switch -->
+            <div class="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-cream border border-blush-dark">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <p class="text-sm font-bold text-burgundy">Wholesale Pricing (Large only)</p>
+                  <span id="wholesale-status-badge" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">OFF</span>
+                </div>
+                <p id="wholesale-helper-text" class="text-xs text-gray-600 mt-1">Minimum 24 Large cookies (100–130g). Mini cookies &amp; add-ons stay retail. Cannot combine with promo.</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
+                <input id="wholesale-toggle" type="checkbox" class="sr-only peer" />
+                <div class="w-12 h-7 bg-gray-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-gold rounded-full peer peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-burgundy after:absolute"></div>
+              </label>
+            </div>
+
+            <!-- Percentage Discount -->
+            <div class="p-3.5 rounded-xl bg-cream border border-blush-dark space-y-2.5">
+              <div class="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <label for="discount-pct-input" class="text-sm font-bold text-burgundy">Percentage Discount (%)</label>
+                  <p class="text-xs text-gray-500">Applied to items subtotal before delivery fee.</p>
+                </div>
+                <div class="relative w-28">
+                  <input id="discount-pct-input" type="number" min="0" max="100" step="0.5" value="0" inputmode="decimal" class="w-full h-10 pl-3 pr-7 rounded-xl border border-blush-dark bg-white text-sm font-bold text-right focus:outline-none focus:ring-2 focus:ring-gold" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-burgundy/70">%</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" data-disc="0" class="disc-chip px-2.5 py-1 rounded-lg bg-white border border-blush-dark text-xs font-semibold text-burgundy hover:bg-blush">0%</button>
+                <button type="button" data-disc="5" class="disc-chip px-2.5 py-1 rounded-lg bg-white border border-blush-dark text-xs font-semibold text-burgundy hover:bg-blush">5%</button>
+                <button type="button" data-disc="10" class="disc-chip px-2.5 py-1 rounded-lg bg-white border border-blush-dark text-xs font-semibold text-burgundy hover:bg-blush">10%</button>
+                <button type="button" data-disc="15" class="disc-chip px-2.5 py-1 rounded-lg bg-white border border-blush-dark text-xs font-semibold text-burgundy hover:bg-blush">15%</button>
+                <button type="button" data-disc="20" class="disc-chip px-2.5 py-1 rounded-lg bg-white border border-blush-dark text-xs font-semibold text-burgundy hover:bg-blush">20%</button>
+              </div>
+            </div>
+
+            <!-- Delivery Fee & Exchange Rate -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label for="delivery-fee-input" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Delivery Fee (USD)</label>
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-500">$</span>
+                  <input id="delivery-fee-input" type="number" min="0" step="0.01" value="0" inputmode="decimal" class="w-full h-11 pl-7 pr-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold" />
+                </div>
+              </div>
+              <div>
+                <label for="exchange-rate-input" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Exchange Rate (L.L. / $1)</label>
+                <input id="exchange-rate-input" type="number" min="1" step="100" value="90000" inputmode="numeric" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Customer & Order Info -->
+          <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-5 space-y-3">
+            <h2 class="font-serif text-lg sm:text-xl font-bold text-burgundy">4. Customer &amp; Payment Info</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="receipt-no-input" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Receipt / Order No.</label>
+                <input id="receipt-no-input" type="text" placeholder="#1" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold" />
+              </div>
+              <div>
+                <label for="order-date-input" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Order Date</label>
+                <input id="order-date-input" type="date" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="customer-name-input" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Customer Name</label>
+                <input id="customer-name-input" type="text" placeholder="Enter customer name" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold" />
+              </div>
+              <div>
+                <label for="customer-status-select" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Customer Status</label>
+                <select id="customer-status-select" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold">
+                  <option value="First order with Gilt & Dough">First order with Gilt &amp; Dough</option>
+                  <option value="Second order with Gilt & Dough">Second order with Gilt &amp; Dough</option>
+                  <option value="Returning customer">Returning customer</option>
+                  <option value="Wholesale customer">Wholesale customer</option>
+                </select>
+              </div>
+              <div>
+                <label for="payment-method-select" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Payment Method</label>
+                <select id="payment-method-select" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold">
+                  <option value="Cash (USD)">Cash (USD)</option>
+                  <option value="Cash (LBP)">Cash (LBP)</option>
+                  <option value="Whish Money">Whish Money</option>
+                  <option value="OMT">OMT</option>
+                  <option value="Bank transfer">Bank transfer</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label for="payment-status-select" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Payment Status</label>
+                <select id="payment-status-select" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-gold">
+                  <option value="PAID">PAID</option>
+                  <option value="UNPAID">UNPAID</option>
+                  <option value="PARTIALLY PAID">PARTIALLY PAID</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label for="order-notes-input" class="block text-xs font-semibold text-burgundy/80 uppercase tracking-wider mb-1">Order Notes (Optional)</label>
+                <textarea id="order-notes-input" rows="2" placeholder="Delivery instructions, allergies, gift message..." class="w-full p-3 rounded-xl border border-blush-dark bg-cream/60 text-sm focus:outline-none focus:ring-2 focus:ring-gold"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Buttons Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <button id="save-order-btn" type="button" class="h-12 px-3 rounded-xl bg-burgundy hover:bg-burgundy-dark text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-1.5">
+              <span>Save Order</span>
+            </button>
+            <button id="copy-order-btn" type="button" class="h-12 px-3 rounded-xl bg-gold hover:bg-gold-dark text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-1.5">
+              <span>Copy Info</span>
+            </button>
+            <button id="print-receipt-btn" type="button" class="h-12 px-3 rounded-xl bg-blush hover:bg-blush-dark text-burgundy border border-gold/60 font-semibold text-sm shadow-sm transition flex items-center justify-center gap-1.5">
+              <span>PDF / Print</span>
+            </button>
+            <button id="new-order-btn" type="button" class="h-12 px-3 rounded-xl bg-white hover:bg-gray-50 text-burgundy border border-burgundy/30 font-semibold text-sm shadow-sm transition flex items-center justify-center gap-1.5">
+              <span>New Order</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: LIVE OFFICIAL RECEIPT PREVIEW -->
+        <div class="lg:col-span-5 lg:sticky lg:top-20">
+          <div class="flex items-center justify-between mb-2 px-1">
+            <h3 class="text-xs font-bold uppercase tracking-widest text-burgundy/70">Live Official Receipt Preview</h3>
+            <span id="editing-order-badge" class="hidden text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gold/25 text-burgundy border border-gold">Editing Saved</span>
+          </div>
+          <div id="live-receipt-preview" class="bg-white rounded-2xl shadow-lg border border-gold/40 p-5 sm:p-7"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ORDER HISTORY ==================== -->
+    <section id="tab-history" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <h2 class="font-serif text-xl sm:text-2xl font-bold text-burgundy">Order History</h2>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="history-search" type="search" placeholder="Search customer or #receipt..." class="h-10 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            <input id="history-date-filter" type="date" class="h-10 px-3 rounded-xl border border-blush-dark bg-cream/60 text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            <button id="history-clear-filter" type="button" class="h-10 px-3 rounded-xl bg-blush text-burgundy text-xs font-semibold hover:bg-blush-dark transition">Clear</button>
+          </div>
+        </div>
+        <div id="history-list" class="flex flex-col gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: DASHBOARD ==================== -->
+    <section id="tab-dashboard" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <h2 class="font-serif text-xl sm:text-2xl font-bold text-burgundy">Business Dashboard</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="dash-from-date" type="date" class="h-10 px-3 rounded-xl border border-blush-dark bg-cream/60 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            <span class="text-xs text-gray-500">to</span>
+            <input id="dash-to-date" type="date" class="h-10 px-3 rounded-xl border border-blush-dark bg-cream/60 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            <button id="dash-clear-dates" type="button" class="h-10 px-3 rounded-xl bg-blush text-burgundy text-xs font-semibold hover:bg-blush-dark transition">All Time</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+          <div class="p-4 rounded-xl bg-cream border border-blush-dark">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-burgundy/70">Total Orders</p>
+            <p id="kpi-total-orders" class="font-serif text-2xl font-bold text-burgundy mt-1">0</p>
+          </div>
+          <div class="p-4 rounded-xl bg-blush/60 border border-gold/40">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-burgundy/70">Revenue (USD)</p>
+            <p id="kpi-revenue-usd" class="font-serif text-2xl font-bold text-burgundy mt-1">$0.00</p>
+          </div>
+          <div class="p-4 rounded-xl bg-blush/60 border border-gold/40 col-span-2 lg:col-span-1">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-burgundy/70">Revenue (LBP)</p>
+            <p id="kpi-revenue-lbp" class="font-serif text-xl font-bold text-burgundy mt-1 truncate">0 L.L.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">Paid Orders</p>
+            <p id="kpi-paid-orders" class="font-serif text-2xl font-bold text-emerald-700 mt-1">0</p>
+          </div>
+          <div class="p-4 rounded-xl bg-rose-50 border border-rose-200">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-800">Unpaid / Partial</p>
+            <p id="kpi-unpaid-orders" class="font-serif text-2xl font-bold text-rose-700 mt-1">0</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="p-4 rounded-xl bg-cream border border-blush-dark">
+            <h3 class="font-serif text-lg font-bold text-burgundy mb-3">Best-Selling Products</h3>
+            <div id="dash-best-sellers" class="space-y-2"></div>
+          </div>
+          <div class="p-4 rounded-xl bg-cream border border-blush-dark">
+            <h3 class="font-serif text-lg font-bold text-burgundy mb-3">Recent Orders</h3>
+            <div id="dash-recent-orders" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: BATCH DOUGH CALCULATOR ==================== -->
+    <section id="tab-dough" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-serif text-xl sm:text-2xl font-bold text-burgundy">Batch Dough Calculator</h2>
+            <p class="text-xs text-gray-500 mt-0.5">Base recipe yields <strong>6 pcs</strong> (100g) or <strong>20 pcs</strong> (30g) per batch.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="dough-pull-orders-btn" type="button" class="px-3.5 py-2 rounded-xl bg-blush hover:bg-blush-dark text-burgundy border border-gold/50 text-xs font-semibold transition">
+              Pull from Saved Orders
+            </button>
+            <button id="dough-reset-btn" type="button" class="px-3.5 py-2 rounded-xl bg-cream hover:bg-gray-100 text-burgundy border border-blush-dark text-xs font-semibold transition">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="p-4 rounded-xl bg-cream border border-blush-dark">
+            <label for="dough-100g-qty" class="block text-xs font-bold uppercase tracking-wider text-burgundy mb-1">100g Cookies Needed (pcs)</label>
+            <input id="dough-100g-qty" type="number" min="0" step="1" value="0" inputmode="numeric" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-base font-bold focus:outline-none focus:ring-2 focus:ring-gold" />
+            <p class="text-[11px] text-gray-500 mt-1">6 pcs / batch</p>
+          </div>
+          <div class="p-4 rounded-xl bg-cream border border-blush-dark">
+            <label for="dough-30g-qty" class="block text-xs font-bold uppercase tracking-wider text-burgundy mb-1">30g Cookies Needed (pcs)</label>
+            <input id="dough-30g-qty" type="number" min="0" step="1" value="0" inputmode="numeric" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-base font-bold focus:outline-none focus:ring-2 focus:ring-gold" />
+            <p class="text-[11px] text-gray-500 mt-1">20 pcs / batch</p>
+          </div>
+          <div class="p-4 rounded-xl bg-cream border border-blush-dark flex flex-col justify-between">
+            <label class="block text-xs font-bold uppercase tracking-wider text-burgundy mb-1">Scaling Mode</label>
+            <select id="dough-mode-select" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold">
+              <option value="ceil">Whole batches (round up)</option>
+              <option value="exact">Exact fractional batches</option>
+            </select>
+            <p class="text-[11px] text-gray-500 mt-1">Whole batches avoid short dough</p>
+          </div>
+        </div>
+
+        <!-- Batch Summary KPIs -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-4 rounded-xl bg-blush/60 border border-gold/40">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-burgundy/70">100g Batches</p>
+            <p id="dough-batches-100" class="font-serif text-2xl font-bold text-burgundy mt-1">0</p>
+          </div>
+          <div class="p-4 rounded-xl bg-blush/60 border border-gold/40">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-burgundy/70">30g Batches</p>
+            <p id="dough-batches-30" class="font-serif text-2xl font-bold text-burgundy mt-1">0</p>
+          </div>
+          <div class="p-4 rounded-xl bg-burgundy text-white border border-gold">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-blush">Total Batches</p>
+            <p id="dough-batches-total" class="font-serif text-2xl font-bold text-gold-light mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Add / Replace Base Ingredient Form -->
+        <form id="dough-recipe-form" class="p-4 rounded-xl bg-cream border border-blush-dark space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 id="dough-form-title" class="font-serif text-base font-bold text-burgundy">Add or Replace Base Ingredient</h3>
+              <p class="text-[11px] text-gray-500">Changes save in this browser and scale automatically with your batch count.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="dough-form-cancel" type="button" class="hidden text-xs font-semibold text-burgundy underline">Cancel Edit</button>
+              <button id="dough-restore-recipe-btn" type="button" class="px-3 py-1.5 rounded-lg bg-white hover:bg-blush/60 text-burgundy border border-blush-dark text-xs font-semibold transition">
+                Restore Default Recipe
+              </button>
+            </div>
+          </div>
+          <input id="dough-edit-key" type="hidden" />
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-4">
+              <label for="dough-ing-name" class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Ingredient Name</label>
+              <input id="dough-ing-name" type="text" required placeholder="e.g. Pistachio paste" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="dough-ing-base" class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Qty / Batch</label>
+              <input id="dough-ing-base" type="number" min="0" step="0.1" required placeholder="50" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="dough-ing-unit" class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Unit</label>
+              <input id="dough-ing-unit" type="text" required value="Gram" placeholder="Gram, mL, Pc" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="flex items-center gap-2 h-11 px-3 rounded-xl border border-blush-dark bg-white text-xs font-medium text-burgundy cursor-pointer">
+                <input id="dough-ing-round-egg" type="checkbox" class="rounded border-burgundy text-burgundy focus:ring-gold" />
+                <span>Whole pcs</span>
+              </label>
+            </div>
+            <div class="sm:col-span-2">
+              <button id="dough-form-submit" type="submit" class="w-full h-11 rounded-xl bg-burgundy hover:bg-burgundy-dark text-white font-semibold text-sm transition">
+                Add Ingredient
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Scaled Ingredient Table -->
+        <div class="overflow-x-auto rounded-xl border border-blush-dark">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-blush text-burgundy text-xs uppercase tracking-wider">
+                <th class="py-3 px-4 text-left">Ingredient</th>
+                <th class="py-3 px-4 text-right">1 Batch</th>
+                <th class="py-3 px-4 text-right">Total Needed</th>
+                <th class="py-3 px-4 text-left">Unit</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="dough-ingredients-tbody" class="divide-y divide-blush bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: MENU MANAGEMENT ==================== -->
+    <section id="tab-menu" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-blush-dark p-4 sm:p-5">
+        <div class="mb-4">
+          <h2 class="font-serif text-xl sm:text-2xl font-bold text-burgundy">Menu Management</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Changes apply to future orders only. Saved receipts always preserve their historical prices.</p>
+        </div>
+
+        <form id="menu-form" class="p-4 rounded-xl bg-cream border border-blush-dark mb-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 id="menu-form-title" class="font-serif text-base font-bold text-burgundy">Add New Product</h3>
+            <button id="menu-form-cancel" type="button" class="hidden text-xs font-semibold text-burgundy underline">Cancel Edit</button>
+          </div>
+          <input id="menu-edit-id" type="hidden" />
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Product Name</label>
+              <input id="menu-name-input" type="text" required placeholder="e.g. Pistachio Crunch" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Category</label>
+              <select id="menu-category-select" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm focus:outline-none focus:ring-2 focus:ring-gold">
+                <option value="Large cookies">Large cookies (100–130g)</option>
+                <option value="Mini cookies">Mini cookies (30–40g)</option>
+                <option value="Additional items">Additional items</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Retail ($)</label>
+              <input id="menu-retail-input" type="number" step="0.01" min="0" required placeholder="0.00" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Wholesale ($)</label>
+              <input id="menu-wholesale-input" type="number" step="0.01" min="0" placeholder="Optional" class="w-full h-11 px-3 rounded-xl border border-blush-dark bg-white text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            </div>
+            <div class="sm:col-span-1 flex items-end">
+              <button type="submit" class="w-full h-11 rounded-xl bg-burgundy hover:bg-burgundy-dark text-white font-semibold text-sm transition">Save</button>
+            </div>
+            <div class="sm:col-span-12">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-burgundy/80 mb-1">Description (Optional)</label>
+              <input id="menu-desc-input" type="text" placeholder="Short description for staff reference" class="w-full h-10 px-3 rounded-xl border border-blush-dark bg-white text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+            </div>
+          </div>
+        </form>
+
+        <div id="menu-list-container" class="space-y-6"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
+  <nav class="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gold/40 shadow-[0_-4px_16px_rgba(107,29,47,0.08)]">
+    <div class="grid grid-cols-5 h-16">
+      <button data-tab="order" class="nav-btn-mobile flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition">Order</button>
+      <button data-tab="history" class="nav-btn-mobile flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition">History</button>
+      <button data-tab="dashboard" class="nav-btn-mobile flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition">Stats</button>
+      <button data-tab="dough" class="nav-btn-mobile flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition">Dough</button>
+      <button data-tab="menu" class="nav-btn-mobile flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition">Menu</button>
+    </div>
+  </nav>
+
+  <!-- ==================== PRINT-ONLY OFFICIAL RECEIPT CONTAINER ==================== -->
+  <div id="print-receipt-area"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const OFFICIAL_MENU_SEED = [
+      { name: "Golden Original", category: "Large cookies", sizeLabel: "Large (100–130g)", retailPrice: 2.90, wholesalePrice: 2.00, description: "" },
+      { name: "Makké Melt", category: "Large cookies", sizeLabel: "Large (100–130g)", retailPrice: 3.40, wholesalePrice: 2.35, description: "" },
+      { name: "Choco Vault", category: "Large cookies", sizeLabel: "Large (100–130g)", retailPrice: 3.90, wholesalePrice: 2.70, description: "" },
+      { name: "Peanut Obsessed", category: "Large cookies", sizeLabel: "Large (100–130g)", retailPrice: 4.50, wholesalePrice: 3.10, description: "" },
+      { name: "Kinder Obsessed", category: "Large cookies", sizeLabel: "Large (100–130g)", retailPrice: 4.60, wholesalePrice: 3.15, description: "" },
+      { name: "Lotus Obsessed", category: "Large cookies", sizeLabel: "Large (100–130g)", retailPrice: 4.50, wholesalePrice: 3.00, description: "" },
+      { name: "Golden Original", category: "Mini cookies", sizeLabel: "Mini (30–40g)", retailPrice: 0.90, wholesalePrice: null, description: "" },
+      { name: "Choco Vault", category: "Mini cookies", sizeLabel: "Mini (30–40g)", retailPrice: 1.20, wholesalePrice: null, description: "" },
+      { name: "Makké Melt", category: "Mini cookies", sizeLabel: "Mini (30–40g)", retailPrice: 1.02, wholesalePrice: null, description: "" },
+      { name: "Peanut Obsessed", category: "Mini cookies", sizeLabel: "Mini (30–40g)", retailPrice: 1.35, wholesalePrice: null, description: "" },
+      { name: "Kinder Obsessed", category: "Mini cookies", sizeLabel: "Mini (30–40g)", retailPrice: 1.40, wholesalePrice: null, description: "" },
+      { name: "Lotus Obsessed", category: "Mini cookies", sizeLabel: "Mini (30–40g)", retailPrice: 1.35, wholesalePrice: null, description: "" },
+      { name: "Chocolate Sauce", category: "Additional items", sizeLabel: "Add-on", retailPrice: 0.90, wholesalePrice: null, description: "Rich melted chocolate dip" },
+      { name: "Gilty Minis", category: "Additional items", sizeLabel: "Cup of 8 (~15g ea.)", retailPrice: 4.35, wholesalePrice: null, description: "8 very small cookies (~15g each) served in a cup with chocolate sauce on the side" }
+    ];
+
+    const DOUGH_RECIPE = [
+      { key: "flour", label: "Flour", base: 200, unit: "Gram", roundEgg: false },
+      { key: "whiteSugar", label: "White sugar", base: 50, unit: "Gram", roundEgg: false },
+      { key: "brownSugar", label: "Brown sugar", base: 100, unit: "Gram", roundEgg: false },
+      { key: "butter", label: "Butter (34C)", base: 120, unit: "Gram", roundEgg: false },
+      { key: "bakingPowder", label: "Baking powder", base: 4, unit: "Gram", roundEgg: false },
+      { key: "egg", label: "Egg", base: 1, unit: "Pc", roundEgg: true },
+      { key: "vanilla", label: "Vanilla extract", base: 9, unit: "mL", roundEgg: false },
+      { key: "salt", label: "Salt", base: 2, unit: "Gram", roundEgg: false },
+      { key: "chocoChips", label: "Chocolate chips", base: 100, unit: "Gram", roundEgg: false }
+    ];
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "gilt-and-dough-default";
+    const FALLBACK_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBR1wPmUjO5Eic48nrcF2QHFidmdydRE_c",
+      authDomain: "gilt-and-dough.firebaseapp.com",
+      projectId: "gilt-and-dough",
+      storageBucket: "gilt-and-dough.firebasestorage.app",
+      messagingSenderId: "148301856990",
+      appId: "1:148301856990:web:b691537e948cfa602e824f"
+    };
+    const firebaseConfig =
+      typeof __firebase_config !== "undefined" && __firebase_config
+        ? JSON.parse(__firebase_config)
+        : FALLBACK_FIREBASE_CONFIG;
+
+    const LOCAL_MENU_KEY = "gilt_and_dough_local_menu_v1";
+    const LOCAL_ORDERS_KEY = "gilt_and_dough_local_orders_v1";
+    const LOCAL_RECIPE_KEY = "gilt_and_dough_recipe_v1";
+
+    let app = null;
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+    let seededOnce = false;
+    let useLocalFallback = false;
+
+    const menuColPath = () => collection(db, "artifacts", appId, "public", "data", "menu");
+    const ordersColPath = () => collection(db, "artifacts", appId, "public", "data", "orders");
+
+    function loadLocalMenu() {
+      try {
+        const raw = localStorage.getItem(LOCAL_MENU_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      const seeded = OFFICIAL_MENU_SEED.map((m, idx) => ({ id: "local-menu-" + idx, ...m }));
+      saveLocalMenu(seeded);
+      return seeded;
+    }
+
+    function saveLocalMenu(items) {
+      try { localStorage.setItem(LOCAL_MENU_KEY, JSON.stringify(items)); } catch (e) {}
+    }
+
+    function loadLocalOrders() {
+      try {
+        const raw = localStorage.getItem(LOCAL_ORDERS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function saveLocalOrders(orders) {
+      try { localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(orders)); } catch (e) {}
+    }
+
+    function loadDoughRecipe() {
+      try {
+        const raw = localStorage.getItem(LOCAL_RECIPE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return DOUGH_RECIPE.map((item) => ({ ...item }));
+    }
+
+    function saveDoughRecipe(recipe) {
+      try { localStorage.setItem(LOCAL_RECIPE_KEY, JSON.stringify(recipe)); } catch (e) {}
+    }
+
+    const state = {
+      activeTab: "order",
+      activeCategory: "Large cookies",
+      menu: [],
+      orders: [],
+      doughRecipe: [],
+      cart: [],
+      promoEnabled: false,
+      wholesaleEnabled: false,
+      discountPct: 0,
+      deliveryFee: 0,
+      exchangeRate: 90000,
+      editingOrderId: null,
+      receiptNo: "#1",
+      orderDate: new Date().toISOString().split("T")[0],
+      customerName: "",
+      customerStatus: "First order with Gilt & Dough",
+      paymentMethod: "Cash (USD)",
+      paymentStatus: "PAID",
+      notes: ""
+    };
+
+    function refreshLocalStateViews() {
+      if (!state.editingOrderId && state.cart.length === 0) {
+        state.receiptNo = getNextReceiptNumber();
+        document.getElementById("receipt-no-input").value = state.receiptNo;
+      }
+      renderCategoryPicker();
+      renderOrderUI();
+      if (state.activeTab === "history") renderHistory();
+      if (state.activeTab === "dashboard") renderDashboard();
+      if (state.activeTab === "dough") renderDoughCalculator();
+      if (state.activeTab === "menu") renderMenuManagement();
+    }
+
+    function activateLocalFallback(reasonLabel = "Local Mode") {
+      if (!useLocalFallback) {
+        useLocalFallback = true;
+        state.menu = loadLocalMenu();
+        state.orders = loadLocalOrders();
+      }
+      document.getElementById("sync-dot").className = "w-2 h-2 rounded-full bg-amber-400";
+      document.getElementById("sync-text").textContent = reasonLabel;
+      refreshLocalStateViews();
+    }
+
+    function setCloudSyncedStatus() {
+      useLocalFallback = false;
+      document.getElementById("sync-dot").className = "w-2 h-2 rounded-full bg-emerald-400";
+      document.getElementById("sync-text").textContent = "Live Cloud Sync";
+    }
+
+    function formatUSD(amount) {
+      const n = Number(amount) || 0;
+      return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatLBP(amount) {
+      const rounded = Math.round(Number(amount) || 0);
+      return rounded.toLocaleString("en-US") + " L.L.";
+    }
+
+    function formatNumber(n) {
+      return Math.round(Number(n) || 0).toLocaleString("en-US");
+    }
+
+    function formatDisplayDate(isoDate) {
+      if (!isoDate) return "";
+      const parts = isoDate.split("-");
+      if (parts.length !== 3) return isoDate;
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getSizeLabel(category) {
+      if (category === "Large cookies") return "Large (100–130g)";
+      if (category === "Mini cookies") return "Mini (30–40g)";
+      return "Add-on";
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const bgMap = {
+        success: "bg-burgundy text-white border-gold",
+        error: "bg-rose-700 text-white border-rose-300",
+        info: "bg-burgundy-dark text-white border-gold/60",
+        warning: "bg-amber-600 text-white border-amber-200"
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium text-center transition-all duration-300 ${bgMap[type] || bgMap.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(-8px)";
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function showConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("confirm-modal");
+        document.getElementById("confirm-title").textContent = title;
+        document.getElementById("confirm-message").textContent = message;
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+
+        const okBtn = document.getElementById("confirm-ok-btn");
+        const cancelBtn = document.getElementById("confirm-cancel-btn");
+        const cleanup = (result) => {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          okBtn.removeEventListener("click", onOk);
+          cancelBtn.removeEventListener("click", onCancel);
+          resolve(result);
+        };
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+        okBtn.addEventListener("click", onOk);
+        cancelBtn.addEventListener("click", onCancel);
+      });
+    }
+
+    function computeOrderTotals() {
+      const rate = Math.max(1, Number(state.exchangeRate) || 90000);
+      const delivery = Math.max(0, Number(state.deliveryFee) || 0);
+      const discountPct = Math.min(100, Math.max(0, Number(state.discountPct) || 0));
+
+      let largeQty = 0;
+      let miniQty = 0;
+
+      state.cart.forEach((item) => {
+        if (item.category === "Large cookies") largeQty += item.qty;
+        if (item.category === "Mini cookies") miniQty += item.qty;
+      });
+
+      const eligiblePaidQty = largeQty + miniQty;
+      const wholesaleApplied = state.wholesaleEnabled && largeQty >= 24;
+      const promoEffective = state.promoEnabled && !wholesaleApplied;
+      const numberOfOffers = promoEffective ? Math.floor(eligiblePaidQty / 9) : 0;
+      const freeCookies = numberOfOffers * 3;
+
+      let subtotalUSD = 0;
+      const computedItems = state.cart.map((item) => {
+        const isLarge = item.category === "Large cookies";
+        const useWholesalePrice = isLarge && wholesaleApplied && item.wholesalePrice !== null && item.wholesalePrice !== undefined && item.wholesalePrice > 0;
+        const unitUSD = useWholesalePrice ? Number(item.wholesalePrice) : Number(item.retailPrice);
+        const lineUSD = unitUSD * item.qty;
+        const lineLBP = Math.round(lineUSD * rate);
+        subtotalUSD += lineUSD;
+
+        return { ...item, unitUSD, lineUSD, lineLBP, isWholesalePriced: useWholesalePrice };
+      });
+
+      const discountAmountUSD = subtotalUSD * (discountPct / 100);
+      const discountAmountLBP = Math.round(discountAmountUSD * rate);
+      const discountedSubtotalUSD = Math.max(0, subtotalUSD - discountAmountUSD);
+
+      const deliveryLBP = Math.round(delivery * rate);
+      const totalUSD = discountedSubtotalUSD + delivery;
+      const totalLBP = Math.round(totalUSD * rate);
+
+      return {
+        rate,
+        delivery,
+        deliveryLBP,
+        discountPct,
+        discountAmountUSD,
+        discountAmountLBP,
+        largeQty,
+        miniQty,
+        eligiblePaidQty,
+        wholesaleApplied,
+        promoEffective,
+        numberOfOffers,
+        freeCookies,
+        items: computedItems,
+        subtotalUSD,
+        totalUSD,
+        totalLBP
+      };
+    }
+
+    function getNextReceiptNumber() {
+      let maxNum = 0;
+      state.orders.forEach((ord) => {
+        const match = String(ord.receiptNo || "").match(/\d+/);
+        if (match) {
+          const n = parseInt(match[0], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      });
+      return "#" + (maxNum + 1);
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll(".tab-panel").forEach((el) => el.classList.add("hidden"));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.remove("hidden");
+
+      document.querySelectorAll(".nav-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `nav-btn px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5 ${
+          active ? "bg-gold text-burgundy-dark font-bold shadow-sm" : "text-blush hover:text-white hover:bg-burgundy-light/40"
+        }`;
+      });
+
+      document.querySelectorAll(".nav-btn-mobile").forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `nav-btn-mobile flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+          active ? "text-burgundy bg-blush/60" : "text-gray-500"
+        }`;
+      });
+
+      if (tabName === "history") renderHistory();
+      if (tabName === "dashboard") renderDashboard();
+      if (tabName === "dough") renderDoughCalculator();
+      if (tabName === "menu") renderMenuManagement();
+    }
+
+    function renderCategoryPicker() {
+      document.querySelectorAll(".cat-btn").forEach((btn) => {
+        const active = btn.dataset.cat === state.activeCategory;
+        btn.className = `cat-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold border transition text-center leading-tight ${
+          active ? "bg-burgundy text-white border-burgundy shadow-sm" : "bg-cream text-burgundy border-blush-dark hover:bg-blush/60"
+        }`;
+      });
+
+      const select = document.getElementById("product-select");
+      const quickGrid = document.getElementById("quick-add-grid");
+      const descEl = document.getElementById("selected-product-desc");
+      const products = state.menu.filter((p) => p.category === state.activeCategory);
+
+      select.innerHTML = "";
+      quickGrid.innerHTML = "";
+
+      if (products.length === 0) {
+        select.innerHTML = `<option value="">No products in this category</option>`;
+        descEl.classList.add("hidden");
+        return;
+      }
+
+      products.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        const wsText = p.category === "Large cookies" && p.wholesalePrice ? ` / WS ${formatUSD(p.wholesalePrice)}` : "";
+        opt.textContent = `${p.name} — ${formatUSD(p.retailPrice)}${wsText}`;
+        select.appendChild(opt);
+
+        const qBtn = document.createElement("button");
+        qBtn.type = "button";
+        qBtn.className = "p-2.5 rounded-xl bg-cream hover:bg-blush border border-blush-dark text-left transition active:scale-[0.98]";
+        qBtn.innerHTML = `
+          <div class="text-xs font-bold text-burgundy truncate">${escapeHtml(p.name)}</div>
+          <div class="text-[11px] text-gray-600 mt-0.5">${formatUSD(p.retailPrice)}${p.category === "Large cookies" && p.wholesalePrice ? ` <span class="text-gold-dark">(${formatUSD(p.wholesalePrice)})</span>` : ""}</div>
+        `;
+        qBtn.addEventListener("click", () => addProductToCart(p.id, 1));
+        quickGrid.appendChild(qBtn);
+      });
+
+      updateSelectedProductDesc();
+    }
+
+    function updateSelectedProductDesc() {
+      const id = document.getElementById("product-select").value;
+      const descEl = document.getElementById("selected-product-desc");
+      const prod = state.menu.find((p) => p.id === id);
+      if (prod && prod.description) {
+        descEl.textContent = prod.description;
+        descEl.classList.remove("hidden");
+      } else {
+        descEl.classList.add("hidden");
+      }
+    }
+
+    function addProductToCart(productId, qtyToAdd) {
+      const prod = state.menu.find((p) => p.id === productId);
+      if (!prod) return showToast("Please select a valid product.", "warning");
+      const qty = Math.max(1, parseInt(qtyToAdd, 10) || 1);
+      const existing = state.cart.find((item) => item.productId === prod.id);
+      if (existing) {
+        existing.qty += qty;
+      } else {
+        state.cart.push({
+          productId: prod.id,
+          name: prod.name,
+          category: prod.category,
+          sizeLabel: prod.sizeLabel || getSizeLabel(prod.category),
+          qty,
+          retailPrice: Number(prod.retailPrice),
+          wholesalePrice: prod.wholesalePrice !== null && prod.wholesalePrice !== undefined ? Number(prod.wholesalePrice) : null
+        });
+      }
+      showToast(`Added ${qty}× ${prod.name}`, "success");
+      renderOrderUI();
+    }
+
+    function updateCartQty(productId, delta) {
+      const idx = state.cart.findIndex((i) => i.productId === productId);
+      if (idx === -1) return;
+      state.cart[idx].qty += delta;
+      if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
+      renderOrderUI();
+    }
+
+    function removeCartItem(productId) {
+      state.cart = state.cart.filter((i) => i.productId !== productId);
+      renderOrderUI();
+    }
+
+    function renderOrderUI() {
+      const totals = computeOrderTotals();
+      const promoToggle = document.getElementById("promo-toggle");
+      const promoBadge = document.getElementById("promo-status-badge");
+      const promoHelper = document.getElementById("promo-helper-text");
+      const wsToggle = document.getElementById("wholesale-toggle");
+      const wsBadge = document.getElementById("wholesale-status-badge");
+      const wsHelper = document.getElementById("wholesale-helper-text");
+
+      if (totals.wholesaleApplied) {
+        state.promoEnabled = false;
+        promoToggle.checked = false;
+        promoToggle.disabled = true;
+        promoBadge.textContent = "DISABLED";
+        promoBadge.className = "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gray-200 text-gray-500";
+        promoHelper.textContent = "Disabled because wholesale pricing is currently applied. Cannot be combined.";
+        wsBadge.textContent = "ACTIVE";
+        wsBadge.className = "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-600 text-white";
+        wsHelper.textContent = `Wholesale pricing applied to ${totals.largeQty} Large cookies! Mini cookies & add-ons keep retail prices.`;
+      } else {
+        promoToggle.disabled = false;
+        promoToggle.checked = state.promoEnabled;
+        promoBadge.textContent = state.promoEnabled ? "ON" : "OFF";
+        promoBadge.className = state.promoEnabled
+          ? "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-burgundy text-white"
+          : "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gray-200 text-gray-600";
+        promoHelper.textContent = "Counts Large & Mini cookies together. Excludes Chocolate Sauce & Gilty Minis. Never activates automatically.";
+
+        if (state.wholesaleEnabled && totals.largeQty < 24) {
+          const needed = 24 - totals.largeQty;
+          wsBadge.textContent = `NEED ${needed} MORE`;
+          wsBadge.className = "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300";
+          wsHelper.textContent = `Retail prices remain active. Add ${needed} more Large cookie${needed === 1 ? "" : "s"} to unlock wholesale pricing.`;
+        } else {
+          wsBadge.textContent = "OFF";
+          wsBadge.className = "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gray-200 text-gray-600";
+          wsHelper.textContent = "Minimum 24 Large cookies (100–130g). Mini cookies & add-ons stay retail. Cannot combine with promo.";
+        }
+      }
+
+      wsToggle.checked = state.wholesaleEnabled;
+
+      const totalItemsCount = state.cart.reduce((s, i) => s + i.qty, 0);
+      document.getElementById("cart-item-count-badge").textContent = `${totalItemsCount} item${totalItemsCount === 1 ? "" : "s"}`;
+      document.getElementById("cart-cookie-stats").textContent = `Large: ${totals.largeQty} · Mini: ${totals.miniQty}`;
+      document.getElementById("editing-order-badge").classList.toggle("hidden", !state.editingOrderId);
+
+      const freeBanner = document.getElementById("cart-free-banner");
+      if (totals.promoEffective && totals.freeCookies > 0) {
+        freeBanner.classList.remove("hidden");
+        document.getElementById("eligible-qty-span").textContent = totals.eligiblePaidQty;
+        document.getElementById("free-qty-badge").textContent = totals.freeCookies;
+      } else {
+        freeBanner.classList.add("hidden");
+      }
+
+      const cartList = document.getElementById("cart-list");
+      cartList.innerHTML = "";
+      if (totals.items.length === 0) {
+        cartList.innerHTML = `<div class="text-center py-8 px-4 rounded-xl bg-cream/60 border border-dashed border-blush-dark text-sm text-gray-500">Your order cart is empty. Select a category above and add cookies!</div>`;
+      } else {
+        totals.items.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "p-3 rounded-xl bg-cream border border-blush-dark flex flex-col sm:flex-row sm:items-center justify-between gap-2.5";
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <p class="text-sm font-bold text-burgundy truncate">${escapeHtml(item.name)}</p>
+                ${item.isWholesalePriced ? `<span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-gold/25 text-burgundy">WS</span>` : ""}
+              </div>
+              <p class="text-[11px] text-gray-500">${escapeHtml(item.sizeLabel || item.category)} · ${formatUSD(item.unitUSD)} each</p>
+            </div>
+            <div class="flex items-center justify-between sm:justify-end gap-3">
+              <div class="flex items-center bg-white rounded-lg border border-blush-dark">
+                <button type="button" data-action="dec" data-id="${item.productId}" class="w-9 h-9 flex items-center justify-center text-burgundy font-bold text-lg hover:bg-blush/50 rounded-l-lg">−</button>
+                <span class="w-8 text-center text-sm font-bold">${item.qty}</span>
+                <button type="button" data-action="inc" data-id="${item.productId}" class="w-9 h-9 flex items-center justify-center text-burgundy font-bold text-lg hover:bg-blush/50 rounded-r-lg">+</button>
+              </div>
+              <div class="text-right min-w-[82px]">
+                <p class="text-sm font-bold text-burgundy">${formatUSD(item.lineUSD)}</p>
+                <p class="text-[10px] text-gray-500">${formatLBP(item.lineLBP)}</p>
+              </div>
+              <button type="button" data-action="rm" data-id="${item.productId}" aria-label="Remove item" class="w-9 h-9 rounded-lg flex items-center justify-center text-rose-600 hover:bg-rose-50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+          `;
+          cartList.appendChild(row);
+        });
+
+        cartList.querySelectorAll("button[data-action]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (btn.dataset.action === "inc") updateCartQty(btn.dataset.id, 1);
+            if (btn.dataset.action === "dec") updateCartQty(btn.dataset.id, -1);
+            if (btn.dataset.action === "rm") removeCartItem(btn.dataset.id);
+          });
+        });
+      }
+
+      const receiptData = buildCurrentOrderPayload(totals);
+      const receiptHTML = generateReceiptHTML(receiptData);
+      document.getElementById("live-receipt-preview").innerHTML = receiptHTML;
+      document.getElementById("print-receipt-area").innerHTML = receiptHTML;
+    }
+
+    function buildCurrentOrderPayload(totals) {
+      return {
+        receiptNo: state.receiptNo || getNextReceiptNumber(),
+        customerName: state.customerName.trim(),
+        orderDate: state.orderDate,
+        customerStatus: state.customerStatus,
+        paymentMethod: state.paymentMethod,
+        paymentStatus: state.paymentStatus,
+        notes: state.notes.trim(),
+        exchangeRate: totals.rate,
+        deliveryFeeUSD: totals.delivery,
+        deliveryFeeLBP: totals.deliveryLBP,
+        discountPct: totals.discountPct,
+        discountAmountUSD: totals.discountAmountUSD,
+        discountAmountLBP: totals.discountAmountLBP,
+        promoEnabled: totals.promoEffective,
+        freeCookies: totals.freeCookies,
+        wholesaleApplied: totals.wholesaleApplied,
+        subtotalUSD: totals.subtotalUSD,
+        totalUSD: totals.totalUSD,
+        totalLBP: totals.totalLBP,
+        items: totals.items.map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          category: i.category,
+          sizeLabel: i.sizeLabel || getSizeLabel(i.category),
+          qty: i.qty,
+          unitUSD: i.unitUSD,
+          lineUSD: i.lineUSD,
+          lineLBP: i.lineLBP,
+          isWholesalePriced: !!i.isWholesalePriced
+        }))
+      };
+    }
+
+    function generateReceiptHTML(order) {
+      const itemsRows = order.items.length === 0
+        ? `<tr><td colspan="4" class="py-5 text-center text-xs text-gray-400 italic">No items added yet</td></tr>`
+        : order.items.map((item) => {
+            const subLabel = item.category === "Large cookies"
+              ? `Large${item.isWholesalePriced ? " · WS" : ""}`
+              : item.category === "Mini cookies" ? "Mini" : "";
+            return `
+              <tr class="border-b border-blush/90">
+                <td class="py-2.5 pr-2 text-left align-top">
+                  <div class="text-xs font-semibold text-[#2A1F22]">${escapeHtml(item.name)}</div>
+                  <div class="text-[10px] text-burgundy/70">${subLabel ? `${subLabel} · ` : ""}${formatUSD(item.unitUSD)}</div>
+                </td>
+                <td class="py-2.5 px-2 text-center text-xs font-semibold align-top">${item.qty}</td>
+                <td class="py-2.5 px-2 text-right text-xs font-medium align-top whitespace-nowrap">${formatNumber(item.lineLBP)}</td>
+                <td class="py-2.5 pl-2 text-right text-xs font-semibold align-top whitespace-nowrap">${formatUSD(item.lineUSD)}</td>
+              </tr>
+            `;
+          }).join("");
+
+      const freeRow = order.promoEnabled && order.freeCookies > 0
+        ? `<tr class="border-b border-blush/90 bg-blush/35">
+            <td class="py-2 pr-2 text-left text-xs font-semibold text-burgundy">Free Cookies (Buy 9, Get 3)</td>
+            <td class="py-2 px-2 text-center text-xs font-bold text-burgundy">${order.freeCookies}</td>
+            <td class="py-2 px-2 text-right text-xs font-semibold text-burgundy">0</td>
+            <td class="py-2 pl-2 text-right text-xs font-semibold text-burgundy">$0.00</td>
+          </tr>` : "";
+
+      const discountRow = Number(order.discountPct) > 0
+        ? `<tr class="border-b border-blush/90 bg-emerald-50/70">
+            <td class="py-2 pr-2 text-left text-xs font-semibold text-emerald-800">Discount (${order.discountPct}%)</td>
+            <td class="py-2 px-2 text-center text-xs font-semibold text-emerald-800">—</td>
+            <td class="py-2 px-2 text-right text-xs font-semibold text-emerald-800 whitespace-nowrap">-${formatNumber(order.discountAmountLBP || 0)}</td>
+            <td class="py-2 pl-2 text-right text-xs font-semibold text-emerald-800 whitespace-nowrap">-${formatUSD(order.discountAmountUSD || 0)}</td>
+          </tr>` : "";
+
+      const deliveryRow = Number(order.deliveryFeeUSD) > 0
+        ? `<tr class="border-b border-blush/90">
+            <td class="py-2 pr-2 text-left text-xs font-medium text-[#2A1F22]">Delivery Fee</td>
+            <td class="py-2 px-2 text-center text-xs">1</td>
+            <td class="py-2 px-2 text-right text-xs whitespace-nowrap">${formatNumber(order.deliveryFeeLBP)}</td>
+            <td class="py-2 pl-2 text-right text-xs font-semibold whitespace-nowrap">${formatUSD(order.deliveryFeeUSD)}</td>
+          </tr>` : "";
+
+      const statusBadgeClass =
+        order.paymentStatus === "PAID" ? "text-emerald-700 font-bold"
+        : order.paymentStatus === "UNPAID" ? "text-rose-700 font-bold"
+        : "text-amber-700 font-bold";
+
+      return `
+        <div class="font-sans text-[#2A1F22]">
+          <div class="text-center pb-3">
+            <h2 class="font-serif text-3xl font-bold text-burgundy tracking-wider">GILT &amp; DOUGH</h2>
+            <p class="text-[11px] font-semibold tracking-[0.25em] text-gold-dark mt-1 uppercase">Order Receipt</p>
+            ${order.wholesaleApplied ? `<span class="inline-block mt-2 px-3 py-0.5 rounded-full bg-gold/20 border border-gold text-[10px] font-bold uppercase tracking-wider text-burgundy">Wholesale Order</span>` : ""}
+          </div>
+          <hr class="border-t border-gold my-2" />
+          <table class="w-full text-xs my-2">
+            <tbody>
+              <tr><td class="py-1 text-gray-500 font-medium">Receipt / Order No.</td><td class="py-1 text-right font-bold text-burgundy">${escapeHtml(order.receiptNo || "—")}</td></tr>
+              <tr><td class="py-1 text-gray-500 font-medium">Customer</td><td class="py-1 text-right font-semibold">${escapeHtml(order.customerName || "—")}</td></tr>
+              <tr><td class="py-1 text-gray-500 font-medium">Order Date</td><td class="py-1 text-right font-medium">${escapeHtml(formatDisplayDate(order.orderDate))}</td></tr>
+              <tr><td class="py-1 text-gray-500 font-medium">Customer Status</td><td class="py-1 text-right font-medium">${escapeHtml(order.customerStatus)}</td></tr>
+            </tbody>
+          </table>
+          <hr class="border-t border-gold/60 my-2" />
+          <table class="w-full border-collapse my-2">
+            <thead>
+              <tr class="bg-blush text-burgundy text-[10px] uppercase tracking-wider">
+                <th class="py-2 px-2 text-left rounded-l-md">Item</th>
+                <th class="py-2 px-2 text-center">Qty</th>
+                <th class="py-2 px-2 text-right">Price (LBP)</th>
+                <th class="py-2 px-2 text-right rounded-r-md">USD</th>
+              </tr>
+            </thead>
+            <tbody>${itemsRows}${freeRow}${discountRow}${deliveryRow}</tbody>
+          </table>
+          <div class="mt-4 p-4 rounded-xl bg-blush border border-gold text-center">
+            <p class="text-[11px] font-bold uppercase tracking-widest text-burgundy">Total Paid</p>
+            <p class="font-serif text-2xl font-bold text-burgundy mt-0.5">${formatLBP(order.totalLBP)}</p>
+            <p class="text-xs font-semibold text-burgundy/80 mt-0.5">Equivalent: ${formatUSD(order.totalUSD)} USD</p>
+          </div>
+          <table class="w-full text-xs mt-4">
+            <tbody>
+              <tr class="border-b border-blush"><td class="py-1.5 text-gray-500 uppercase tracking-wider text-[10px] font-semibold">Payment Method</td><td class="py-1.5 text-right font-semibold">${escapeHtml(order.paymentMethod)}</td></tr>
+              <tr class="border-b border-blush"><td class="py-1.5 text-gray-500 uppercase tracking-wider text-[10px] font-semibold">Payment Status</td><td class="py-1.5 text-right ${statusBadgeClass}">${escapeHtml(order.paymentStatus)}</td></tr>
+              <tr><td class="py-1.5 text-gray-500 uppercase tracking-wider text-[10px] font-semibold">Exchange Rate</td><td class="py-1.5 text-right font-medium">$1 = ${formatNumber(order.exchangeRate)} L.L.</td></tr>
+            </tbody>
+          </table>
+          ${order.notes ? `<div class="mt-3 p-2.5 rounded-lg bg-cream border border-blush-dark text-xs"><span class="font-bold text-burgundy uppercase text-[10px] tracking-wider block mb-0.5">Notes</span><span class="text-gray-700">${escapeHtml(order.notes)}</span></div>` : ""}
+          <hr class="border-t border-gold my-4" />
+          <div class="text-center">
+            <p class="font-serif italic text-xs text-burgundy">Thank you for choosing Gilt &amp; Dough. We appreciate your order!</p>
+            <p class="text-[10px] font-bold tracking-[0.18em] text-gold-dark mt-2 uppercase">Gilt &amp; Dough &bull; A Little Dough Goes a Long Way</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function triggerPrintReceipt(orderData) {
+      const area = document.getElementById("print-receipt-area");
+      area.innerHTML = generateReceiptHTML(orderData);
+      requestAnimationFrame(() => {
+        try {
+          window.print();
+        } catch (err) {
+          showToast("Print sheet unavailable here. Use Copy Info or Share.", "warning");
+        }
+      });
+    }
+
+    function copyOrderText() {
+      const totals = computeOrderTotals();
+      const order = buildCurrentOrderPayload(totals);
+      if (order.items.length === 0) return showToast("Add items before copying order info.", "warning");
+
+      const lines = [
+        "GILT & DOUGH — ORDER RECEIPT",
+        "--------------------------------",
+        `Receipt / Order No.: ${order.receiptNo}`,
+        `Customer: ${order.customerName || "—"}`,
+        `Order Date: ${formatDisplayDate(order.orderDate)}`,
+        order.wholesaleApplied ? "Order Type: WHOLESALE" : "Order Type: Retail",
+        "--------------------------------"
+      ];
+
+      order.items.forEach((item) => {
+        const size = item.category === "Large cookies" ? " (Large)" : item.category === "Mini cookies" ? " (Mini)" : "";
+        lines.push(`• ${item.qty}× ${item.name}${size} — ${formatUSD(item.lineUSD)} (${formatLBP(item.lineLBP)})`);
+      });
+
+      if (order.promoEnabled && order.freeCookies > 0) lines.push(`• BONUS: ${order.freeCookies} Free Cookies — $0.00`);
+      if (order.discountPct > 0) lines.push(`• Discount (${order.discountPct}%): -${formatUSD(order.discountAmountUSD)}`);
+      if (order.deliveryFeeUSD > 0) lines.push(`• Delivery Fee — ${formatUSD(order.deliveryFeeUSD)}`);
+
+      lines.push(
+        "--------------------------------",
+        `TOTAL: ${formatLBP(order.totalLBP)} (${formatUSD(order.totalUSD)} USD)`,
+        `Payment: ${order.paymentMethod} · ${order.paymentStatus}`
+      );
+
+      navigator.clipboard?.writeText(lines.join("\n")).catch(() => {});
+      const ta = document.createElement("textarea");
+      ta.value = lines.join("\n");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      showToast("Order receipt copied to clipboard!", "success");
+    }
+
+    async function saveOrder() {
+      const totals = computeOrderTotals();
+      if (totals.items.length === 0) return showToast("Please add at least one item to save the order.", "warning");
+
+      const payload = buildCurrentOrderPayload(totals);
+      payload.updatedAt = new Date().toISOString();
+
+      if (useLocalFallback || !currentUser) {
+        activateLocalFallback("Local Mode");
+        if (state.editingOrderId) {
+          state.orders = state.orders.map((o) => (o.id === state.editingOrderId ? { ...o, ...payload, id: state.editingOrderId } : o));
+          showToast(`Order ${payload.receiptNo} updated locally!`, "success");
+        } else {
+          const newId = "local-ord-" + Date.now();
+          payload.createdAt = new Date().toISOString();
+          state.orders.unshift({ id: newId, ...payload });
+          state.editingOrderId = newId;
+          showToast(`Order ${payload.receiptNo} saved locally!`, "success");
+        }
+        saveLocalOrders(state.orders);
+        refreshLocalStateViews();
+        return;
+      }
+
+      try {
+        if (state.editingOrderId) {
+          await updateDoc(doc(db, "artifacts", appId, "public", "data", "orders", state.editingOrderId), payload);
+          showToast(`Order ${payload.receiptNo} updated!`, "success");
+        } else {
+          payload.createdAt = new Date().toISOString();
+          const docRef = await addDoc(ordersColPath(), payload);
+          state.editingOrderId = docRef.id;
+          showToast(`Order ${payload.receiptNo} saved to cloud!`, "success");
+        }
+        renderOrderUI();
+      } catch (err) {
+        console.error("Save order error:", err);
+        activateLocalFallback("Local Mode");
+        showToast("Cloud save blocked; saved locally instead.", "warning");
+      }
+    }
+
+    async function deleteOrderTicket(ord) {
+      const ok = await showConfirm(
+        "Delete Order Ticket?",
+        `Permanently delete order ${ord.receiptNo || ""} (${ord.customerName || "Unnamed"})? This removes it from sync.`
+      );
+      if (!ok) return;
+
+      if (state.editingOrderId === ord.id) {
+        state.editingOrderId = null;
+      }
+
+      if (useLocalFallback || !currentUser) {
+        state.orders = state.orders.filter((o) => o.id !== ord.id);
+        saveLocalOrders(state.orders);
+        refreshLocalStateViews();
+        showToast(`Deleted order ${ord.receiptNo}`, "success");
+        return;
+      }
+
+      try {
+        await deleteDoc(doc(db, "artifacts", appId, "public", "data", "orders", ord.id));
+        showToast(`Deleted order ${ord.receiptNo}`, "success");
+      } catch (err) {
+        console.error("Delete order error:", err);
+        showToast("Failed to delete ticket: " + err.message, "error");
+      }
+    }
+
+    async function startNewOrder() {
+      if (state.cart.length > 0 || state.customerName.trim() !== "") {
+        const ok = await showConfirm("Start New Order?", "This will clear the current cart and customer details. Saved orders stay intact.");
+        if (!ok) return;
+      }
+      state.cart = [];
+      state.promoEnabled = false;
+      state.wholesaleEnabled = false;
+      state.discountPct = 0;
+      state.deliveryFee = 0;
+      state.exchangeRate = 90000;
+      state.editingOrderId = null;
+      state.receiptNo = getNextReceiptNumber();
+      state.orderDate = new Date().toISOString().split("T")[0];
+      state.customerName = "";
+      state.customerStatus = "First order with Gilt & Dough";
+      state.paymentMethod = "Cash (USD)";
+      state.paymentStatus = "PAID";
+      state.notes = "";
+
+      syncInputsFromState();
+      renderOrderUI();
+      showToast("Ready for a new order!", "info");
+    }
+
+    function syncInputsFromState() {
+      document.getElementById("discount-pct-input").value = state.discountPct;
+      document.getElementById("delivery-fee-input").value = state.deliveryFee;
+      document.getElementById("exchange-rate-input").value = state.exchangeRate;
+      document.getElementById("receipt-no-input").value = state.receiptNo;
+      document.getElementById("order-date-input").value = state.orderDate;
+      document.getElementById("customer-name-input").value = state.customerName;
+      document.getElementById("customer-status-select").value = state.customerStatus;
+      document.getElementById("payment-method-select").value = state.paymentMethod;
+      document.getElementById("payment-status-select").value = state.paymentStatus;
+      document.getElementById("order-notes-input").value = state.notes;
+    }
+
+    function renderHistory() {
+      const search = (document.getElementById("history-search").value || "").toLowerCase().trim();
+      const dateFilter = document.getElementById("history-date-filter").value;
+
+      const filtered = state.orders
+        .filter((o) => {
+          const matchSearch = !search || String(o.customerName || "").toLowerCase().includes(search) || String(o.receiptNo || "").toLowerCase().includes(search);
+          const matchDate = !dateFilter || o.orderDate === dateFilter;
+          return matchSearch && matchDate;
+        })
+        .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+
+      const listEl = document.getElementById("history-list");
+      listEl.innerHTML = "";
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-10 text-sm text-gray-500">No orders found.</div>`;
+        return;
+      }
+
+      filtered.forEach((ord) => {
+        const badgeClass =
+          ord.paymentStatus === "PAID" ? "bg-emerald-100 text-emerald-800"
+          : ord.paymentStatus === "UNPAID" ? "bg-rose-100 text-rose-800"
+          : "bg-amber-100 text-amber-800";
+
+        const card = document.createElement("div");
+        card.className = "p-4 rounded-xl bg-cream border border-blush-dark flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-serif font-bold text-burgundy text-base">${escapeHtml(ord.receiptNo)}</span>
+              <span class="text-sm font-semibold text-[#2A1F22] truncate">${escapeHtml(ord.customerName || "Walk-in / Unnamed")}</span>
+              <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${badgeClass}">${escapeHtml(ord.paymentStatus)}</span>
+              ${Number(ord.discountPct) > 0 ? `<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">-${ord.discountPct}%</span>` : ""}
+              ${ord.wholesaleApplied ? `<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-gold/25 text-burgundy">Wholesale</span>` : ""}
+            </div>
+            <p class="text-xs text-gray-500 mt-1">${escapeHtml(formatDisplayDate(ord.orderDate))} · ${ord.items?.length || 0} line(s) · ${escapeHtml(ord.paymentMethod)}</p>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div class="sm:text-right">
+              <p class="text-sm font-bold text-burgundy">${formatUSD(ord.totalUSD)}</p>
+              <p class="text-[11px] text-gray-500">${formatLBP(ord.totalLBP)}</p>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button data-act="reopen" data-id="${ord.id}" class="px-3 py-1.5 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition">Reopen</button>
+              <button data-act="print" data-id="${ord.id}" class="px-3 py-1.5 rounded-lg bg-blush text-burgundy border border-gold/50 text-xs font-semibold hover:bg-blush-dark transition">Print</button>
+              <button data-act="toggle" data-id="${ord.id}" class="px-3 py-1.5 rounded-lg bg-white text-burgundy border border-blush-dark text-xs font-semibold hover:bg-gray-50 transition">
+                Mark ${ord.paymentStatus === "PAID" ? "Unpaid" : "Paid"}
+              </button>
+              <button data-act="delete" data-id="${ord.id}" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold hover:bg-rose-100 transition">Delete</button>
+            </div>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      listEl.querySelectorAll("button[data-act]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const ord = state.orders.find((o) => o.id === btn.dataset.id);
+          if (!ord) return;
+          const act = btn.dataset.act;
+
+          if (act === "reopen") {
+            loadOrderIntoEditor(ord);
+            switchTab("order");
+            showToast(`Loaded order ${ord.receiptNo}`, "info");
+          } else if (act === "print") {
+            triggerPrintReceipt(ord);
+          } else if (act === "delete") {
+            await deleteOrderTicket(ord);
+          } else if (act === "toggle") {
+            const nextStatus = ord.paymentStatus === "PAID" ? "UNPAID" : "PAID";
+            if (useLocalFallback || !currentUser) {
+              state.orders = state.orders.map((o) => (o.id === ord.id ? { ...o, paymentStatus: nextStatus } : o));
+              saveLocalOrders(state.orders);
+              renderHistory();
+              renderDashboard();
+              showToast(`Order ${ord.receiptNo} marked ${nextStatus}`, "success");
+              return;
+            }
+            try {
+              await updateDoc(doc(db, "artifacts", appId, "public", "data", "orders", ord.id), { paymentStatus: nextStatus });
+              showToast(`Order ${ord.receiptNo} marked ${nextStatus}`, "success");
+            } catch (err) {
+              showToast("Failed to update status", "error");
+            }
+          }
+        });
+      });
+    }
+
+    function loadOrderIntoEditor(ord) {
+      state.editingOrderId = ord.id;
+      state.receiptNo = ord.receiptNo || "";
+      state.orderDate = ord.orderDate || new Date().toISOString().split("T")[0];
+      state.customerName = ord.customerName || "";
+      state.customerStatus = ord.customerStatus || "First order with Gilt & Dough";
+      state.paymentMethod = ord.paymentMethod || "Cash (USD)";
+      state.paymentStatus = ord.paymentStatus || "PAID";
+      state.notes = ord.notes || "";
+      state.discountPct = Number(ord.discountPct) || 0;
+      state.deliveryFee = Number(ord.deliveryFeeUSD) || 0;
+      state.exchangeRate = Number(ord.exchangeRate) || 90000;
+      state.promoEnabled = !!ord.promoEnabled;
+      state.wholesaleEnabled = !!ord.wholesaleApplied;
+
+      state.cart = (ord.items || []).map((i) => ({
+        productId: i.productId || i.name,
+        name: i.name,
+        category: i.category,
+        sizeLabel: i.sizeLabel || getSizeLabel(i.category),
+        qty: Number(i.qty) || 1,
+        retailPrice: Number(i.unitUSD),
+        wholesalePrice: i.isWholesalePriced ? Number(i.unitUSD) : null
+      }));
+
+      syncInputsFromState();
+      renderOrderUI();
+    }
+
+    function renderDashboard() {
+      const fromDate = document.getElementById("dash-from-date").value;
+      const toDate = document.getElementById("dash-to-date").value;
+
+      const filtered = state.orders.filter((o) => {
+        if (fromDate && o.orderDate < fromDate) return false;
+        if (toDate && o.orderDate > toDate) return false;
+        return true;
+      });
+
+      const totalOrders = filtered.length;
+      const revUSD = filtered.reduce((s, o) => s + (Number(o.totalUSD) || 0), 0);
+      const revLBP = filtered.reduce((s, o) => s + (Number(o.totalLBP) || 0), 0);
+      const paidCount = filtered.filter((o) => o.paymentStatus === "PAID").length;
+
+      document.getElementById("kpi-total-orders").textContent = totalOrders;
+      document.getElementById("kpi-revenue-usd").textContent = formatUSD(revUSD);
+      document.getElementById("kpi-revenue-lbp").textContent = formatLBP(revLBP);
+      document.getElementById("kpi-paid-orders").textContent = paidCount;
+      document.getElementById("kpi-unpaid-orders").textContent = totalOrders - paidCount;
+
+      const counts = {};
+      filtered.forEach((o) => {
+        (o.items || []).forEach((i) => {
+          const key = `${i.name} (${i.category === "Large cookies" ? "Large" : i.category === "Mini cookies" ? "Mini" : "Add-on"})`;
+          counts[key] = (counts[key] || 0) + (Number(i.qty) || 0);
+        });
+      });
+      const sortedSellers = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      document.getElementById("dash-best-sellers").innerHTML = sortedSellers.length === 0
+        ? `<p class="text-xs text-gray-500 italic">No sales data yet.</p>`
+        : sortedSellers.map(([name, qty], i) => `
+            <div class="flex items-center justify-between p-2.5 rounded-lg bg-white border border-blush-dark text-sm">
+              <span class="font-medium truncate"><span class="text-gold-dark font-bold mr-2">#${i + 1}</span>${escapeHtml(name)}</span>
+              <span class="font-bold text-burgundy shrink-0 ml-2">${qty} sold</span>
+            </div>
+          `).join("");
+
+      const recent = [...filtered].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")).slice(0, 6);
+      document.getElementById("dash-recent-orders").innerHTML = recent.length === 0
+        ? `<p class="text-xs text-gray-500 italic">No recent orders.</p>`
+        : recent.map((o) => `
+            <div class="flex items-center justify-between p-2.5 rounded-lg bg-white border border-blush-dark text-sm">
+              <div class="min-w-0">
+                <span class="font-bold text-burgundy">${escapeHtml(o.receiptNo)}</span>
+                <span class="text-gray-700 ml-1 truncate">${escapeHtml(o.customerName || "Unnamed")}</span>
+              </div>
+              <span class="font-bold text-burgundy shrink-0 ml-2">${formatUSD(o.totalUSD)}</span>
+            </div>
+          `).join("");
+    }
+
+    // -------------------- BATCH DOUGH CALCULATOR --------------------
+    function renderDoughCalculator() {
+      const qty100 = Math.max(0, parseInt(document.getElementById("dough-100g-qty").value, 10) || 0);
+      const qty30 = Math.max(0, parseInt(document.getElementById("dough-30g-qty").value, 10) || 0);
+      const mode = document.getElementById("dough-mode-select").value;
+
+      const raw100 = qty100 / 6;
+      const raw30 = qty30 / 20;
+
+      const batches100 = mode === "ceil" ? Math.ceil(raw100) : Number(raw100.toFixed(2));
+      const batches30 = mode === "ceil" ? Math.ceil(raw30) : Number(raw30.toFixed(2));
+      const totalBatches = mode === "ceil" ? batches100 + batches30 : Number((batches100 + batches30).toFixed(2));
+
+      document.getElementById("dough-batches-100").textContent = mode === "ceil" ? batches100 : batches100.toFixed(2);
+      document.getElementById("dough-batches-30").textContent = mode === "ceil" ? batches30 : batches30.toFixed(2);
+      document.getElementById("dough-batches-total").textContent = mode === "ceil" ? totalBatches : totalBatches.toFixed(2);
+
+      const recipe = state.doughRecipe && state.doughRecipe.length ? state.doughRecipe : DOUGH_RECIPE;
+      const tbody = document.getElementById("dough-ingredients-tbody");
+      if (recipe.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-center text-sm text-gray-500">No ingredients in this recipe yet. Add one above or restore the default recipe.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = recipe.map((ing) => {
+        const base = Number(ing.base) || 0;
+        const exactTotal = base * totalBatches;
+        const displayTotal = ing.roundEgg
+          ? `${Math.ceil(exactTotal)} (exact: ${exactTotal.toFixed(2)})`
+          : Number.isInteger(Number(exactTotal.toFixed(1)))
+          ? String(Math.round(exactTotal))
+          : exactTotal.toFixed(1);
+
+        return `
+          <tr>
+            <td class="py-3 px-4 font-semibold text-burgundy">${escapeHtml(ing.label)}</td>
+            <td class="py-3 px-4 text-right text-gray-600">${base}</td>
+            <td class="py-3 px-4 text-right font-bold text-[#2A1F22]">${displayTotal}</td>
+            <td class="py-3 px-4 text-gray-500">${escapeHtml(ing.unit)}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" data-dact="edit" data-key="${escapeHtml(ing.key)}" class="px-2.5 py-1 rounded-lg bg-blush text-burgundy text-xs font-semibold hover:bg-blush-dark">Edit / Replace</button>
+                <button type="button" data-dact="del" data-key="${escapeHtml(ing.key)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100">Remove</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("button[data-dact]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const key = btn.dataset.key;
+          const ing = state.doughRecipe.find((r) => r.key === key);
+          if (!ing) return;
+
+          if (btn.dataset.dact === "edit") {
+            document.getElementById("dough-edit-key").value = ing.key;
+            document.getElementById("dough-ing-name").value = ing.label;
+            document.getElementById("dough-ing-base").value = ing.base;
+            document.getElementById("dough-ing-unit").value = ing.unit;
+            document.getElementById("dough-ing-round-egg").checked = !!ing.roundEgg;
+            document.getElementById("dough-form-title").textContent = `Edit / Replace "${ing.label}"`;
+            document.getElementById("dough-form-submit").textContent = "Save Changes";
+            document.getElementById("dough-form-cancel").classList.remove("hidden");
+            document.getElementById("dough-recipe-form").scrollIntoView({ behavior: "smooth", block: "center" });
+          } else if (btn.dataset.dact === "del") {
+            const ok = await showConfirm("Remove Ingredient?", `Remove "${ing.label}" from the Batch Dough Calculator?`);
+            if (!ok) return;
+            state.doughRecipe = state.doughRecipe.filter((r) => r.key !== key);
+            saveDoughRecipe(state.doughRecipe);
+            if (document.getElementById("dough-edit-key").value === key) resetDoughRecipeForm();
+            renderDoughCalculator();
+            showToast(`Removed "${ing.label}"`, "success");
+          }
+        });
+      });
+    }
+
+    function resetDoughRecipeForm() {
+      document.getElementById("dough-recipe-form").reset();
+      document.getElementById("dough-edit-key").value = "";
+      document.getElementById("dough-ing-unit").value = "Gram";
+      document.getElementById("dough-form-title").textContent = "Add or Replace Base Ingredient";
+      document.getElementById("dough-form-submit").textContent = "Add Ingredient";
+      document.getElementById("dough-form-cancel").classList.add("hidden");
+    }
+
+    function pullDoughFromSavedOrders() {
+      let largeSum = 0;
+      let miniSum = 0;
+      state.orders.forEach((ord) => {
+        (ord.items || []).forEach((item) => {
+          if (item.category === "Large cookies") largeSum += Number(item.qty) || 0;
+          if (item.category === "Mini cookies") miniSum += Number(item.qty) || 0;
+        });
+      });
+      document.getElementById("dough-100g-qty").value = largeSum;
+      document.getElementById("dough-30g-qty").value = miniSum;
+      renderDoughCalculator();
+      showToast(`Pulled ${largeSum} large & ${miniSum} mini from saved orders`, "info");
+    }
+
+    function renderMenuManagement() {
+      const container = document.getElementById("menu-list-container");
+      container.innerHTML = "";
+      const categories = ["Large cookies", "Mini cookies", "Additional items"];
+
+      categories.forEach((cat) => {
+        const items = state.menu.filter((p) => p.category === cat);
+        const block = document.createElement("div");
+        block.innerHTML = `
+          <h3 class="font-serif text-lg font-bold text-burgundy mb-2 pb-1 border-b border-gold/50">${cat}</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            ${items.map((p) => `
+              <div class="p-3 rounded-xl bg-cream border border-blush-dark flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-burgundy truncate">${escapeHtml(p.name)}</p>
+                  <p class="text-xs text-gray-600">Retail: <strong>${formatUSD(p.retailPrice)}</strong>${p.wholesalePrice !== null && p.wholesalePrice !== undefined ? ` · WS: <strong>${formatUSD(p.wholesalePrice)}</strong>` : ""}</p>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-mact="edit" data-id="${p.id}" class="px-2.5 py-1.5 rounded-lg bg-blush text-burgundy text-xs font-semibold hover:bg-blush-dark">Edit</button>
+                  <button type="button" data-mact="del" data-id="${p.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100">Del</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+        container.appendChild(block);
+      });
+
+      container.querySelectorAll("button[data-mact]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const prod = state.menu.find((p) => p.id === btn.dataset.id);
+          if (!prod) return;
+          if (btn.dataset.mact === "edit") {
+            document.getElementById("menu-edit-id").value = prod.id;
+            document.getElementById("menu-name-input").value = prod.name;
+            document.getElementById("menu-category-select").value = prod.category;
+            document.getElementById("menu-retail-input").value = prod.retailPrice;
+            document.getElementById("menu-wholesale-input").value = prod.wholesalePrice ?? "";
+            document.getElementById("menu-desc-input").value = prod.description || "";
+            document.getElementById("menu-form-title").textContent = "Edit Product";
+            document.getElementById("menu-form-cancel").classList.remove("hidden");
+            document.getElementById("menu-form").scrollIntoView({ behavior: "smooth", block: "center" });
+          } else if (btn.dataset.mact === "del") {
+            const ok = await showConfirm("Delete Product?", `Remove "${prod.name}" from the menu? Old saved receipts will not be affected.`);
+            if (!ok) return;
+            if (useLocalFallback || !currentUser) {
+              state.menu = state.menu.filter((m) => m.id !== prod.id);
+              saveLocalMenu(state.menu);
+              refreshLocalStateViews();
+              showToast(`Deleted "${prod.name}"`, "success");
+              return;
+            }
+            try {
+              await deleteDoc(doc(db, "artifacts", appId, "public", "data", "menu", prod.id));
+              showToast(`Deleted "${prod.name}"`, "success");
+            } catch (err) {
+              showToast("Delete failed: " + err.message, "error");
+            }
+          }
+        });
+      });
+    }
+
+    function resetMenuForm() {
+      document.getElementById("menu-form").reset();
+      document.getElementById("menu-edit-id").value = "";
+      document.getElementById("menu-form-title").textContent = "Add New Product";
+      document.getElementById("menu-form-cancel").classList.add("hidden");
+    }
+
+    function bindEvents() {
+      document.querySelectorAll(".nav-btn, .nav-btn-mobile").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      document.querySelectorAll(".cat-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.activeCategory = btn.dataset.cat;
+          renderCategoryPicker();
+        });
+      });
+
+      document.getElementById("product-select").addEventListener("change", updateSelectedProductDesc);
+      document.getElementById("add-to-order-btn").addEventListener("click", () => {
+        addProductToCart(document.getElementById("product-select").value, document.getElementById("product-qty").value);
+        document.getElementById("product-qty").value = 1;
+      });
+
+      document.getElementById("promo-toggle").addEventListener("change", (e) => { state.promoEnabled = e.target.checked; renderOrderUI(); });
+      document.getElementById("wholesale-toggle").addEventListener("change", (e) => { state.wholesaleEnabled = e.target.checked; renderOrderUI(); });
+
+      document.getElementById("discount-pct-input").addEventListener("input", (e) => {
+        state.discountPct = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
+        renderOrderUI();
+      });
+      document.querySelectorAll(".disc-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          state.discountPct = Number(chip.dataset.disc) || 0;
+          document.getElementById("discount-pct-input").value = state.discountPct;
+          renderOrderUI();
+        });
+      });
+
+      document.getElementById("delivery-fee-input").addEventListener("input", (e) => { state.deliveryFee = Math.max(0, parseFloat(e.target.value) || 0); renderOrderUI(); });
+      document.getElementById("exchange-rate-input").addEventListener("input", (e) => { state.exchangeRate = Math.max(1, parseFloat(e.target.value) || 90000); renderOrderUI(); });
+
+      document.getElementById("receipt-no-input").addEventListener("input", (e) => { state.receiptNo = e.target.value; renderOrderUI(); });
+      document.getElementById("order-date-input").addEventListener("input", (e) => { state.orderDate = e.target.value; renderOrderUI(); });
+      document.getElementById("customer-name-input").addEventListener("input", (e) => { state.customerName = e.target.value; renderOrderUI(); });
+      document.getElementById("customer-status-select").addEventListener("change", (e) => { state.customerStatus = e.target.value; renderOrderUI(); });
+      document.getElementById("payment-method-select").addEventListener("change", (e) => { state.paymentMethod = e.target.value; renderOrderUI(); });
+      document.getElementById("payment-status-select").addEventListener("change", (e) => { state.paymentStatus = e.target.value; renderOrderUI(); });
+      document.getElementById("order-notes-input").addEventListener("input", (e) => { state.notes = e.target.value; renderOrderUI(); });
+
+      document.getElementById("save-order-btn").addEventListener("click", saveOrder);
+      document.getElementById("copy-order-btn").addEventListener("click", copyOrderText);
+      document.getElementById("print-receipt-btn").addEventListener("click", () => {
+        const totals = computeOrderTotals();
+        triggerPrintReceipt(buildCurrentOrderPayload(totals));
+      });
+      document.getElementById("new-order-btn").addEventListener("click", startNewOrder);
+
+      document.getElementById("history-search").addEventListener("input", renderHistory);
+      document.getElementById("history-date-filter").addEventListener("change", renderHistory);
+      document.getElementById("history-clear-filter").addEventListener("click", () => {
+        document.getElementById("history-search").value = "";
+        document.getElementById("history-date-filter").value = "";
+        renderHistory();
+      });
+
+      document.getElementById("dash-from-date").addEventListener("change", renderDashboard);
+      document.getElementById("dash-to-date").addEventListener("change", renderDashboard);
+      document.getElementById("dash-clear-dates").addEventListener("click", () => {
+        document.getElementById("dash-from-date").value = "";
+        document.getElementById("dash-to-date").value = "";
+        renderDashboard();
+      });
+
+      // Dough calculator events
+      document.getElementById("dough-100g-qty").addEventListener("input", renderDoughCalculator);
+      document.getElementById("dough-30g-qty").addEventListener("input", renderDoughCalculator);
+      document.getElementById("dough-mode-select").addEventListener("change", renderDoughCalculator);
+      document.getElementById("dough-pull-orders-btn").addEventListener("click", pullDoughFromSavedOrders);
+      document.getElementById("dough-reset-btn").addEventListener("click", () => {
+        document.getElementById("dough-100g-qty").value = 0;
+        document.getElementById("dough-30g-qty").value = 0;
+        renderDoughCalculator();
+      });
+
+      document.getElementById("dough-form-cancel").addEventListener("click", resetDoughRecipeForm);
+
+      document.getElementById("dough-recipe-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const editKey = document.getElementById("dough-edit-key").value;
+        const label = document.getElementById("dough-ing-name").value.trim();
+        const base = Math.max(0, parseFloat(document.getElementById("dough-ing-base").value) || 0);
+        const unit = document.getElementById("dough-ing-unit").value.trim() || "Gram";
+        const roundEgg = document.getElementById("dough-ing-round-egg").checked;
+        if (!label) return;
+
+        if (editKey) {
+          state.doughRecipe = state.doughRecipe.map((r) =>
+            r.key === editKey ? { ...r, label, base, unit, roundEgg } : r
+          );
+          showToast(`Updated "${label}" in recipe`, "success");
+        } else {
+          const key = label.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now();
+          state.doughRecipe.push({ key, label, base, unit, roundEgg });
+          showToast(`Added "${label}" to recipe`, "success");
+        }
+        saveDoughRecipe(state.doughRecipe);
+        resetDoughRecipeForm();
+        renderDoughCalculator();
+      });
+
+      document.getElementById("dough-restore-recipe-btn").addEventListener("click", async () => {
+        const ok = await showConfirm(
+          "Restore Default Recipe?",
+          "Reset all ingredients and quantities in the Batch Dough Calculator back to the original 9-item recipe?"
+        );
+        if (!ok) return;
+        state.doughRecipe = DOUGH_RECIPE.map((r) => ({ ...r }));
+        saveDoughRecipe(state.doughRecipe);
+        resetDoughRecipeForm();
+        renderDoughCalculator();
+        showToast("Default dough recipe restored", "info");
+      });
+
+      document.getElementById("menu-form-cancel").addEventListener("click", resetMenuForm);
+      document.getElementById("menu-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const editId = document.getElementById("menu-edit-id").value;
+        const category = document.getElementById("menu-category-select").value;
+        const wsRaw = document.getElementById("menu-wholesale-input").value;
+        const payload = {
+          name: document.getElementById("menu-name-input").value.trim(),
+          category,
+          sizeLabel: getSizeLabel(category),
+          retailPrice: parseFloat(document.getElementById("menu-retail-input").value) || 0,
+          wholesalePrice: wsRaw !== "" ? parseFloat(wsRaw) : null,
+          description: document.getElementById("menu-desc-input").value.trim()
+        };
+
+        if (useLocalFallback || !currentUser) {
+          activateLocalFallback("Local Mode");
+          if (editId) {
+            state.menu = state.menu.map((m) => (m.id === editId ? { ...m, ...payload } : m));
+            showToast(`Updated "${payload.name}"`, "success");
+          } else {
+            state.menu.push({ id: "local-menu-" + Date.now(), ...payload });
+            showToast(`Added "${payload.name}"`, "success");
+          }
+          saveLocalMenu(state.menu);
+          resetMenuForm();
+          refreshLocalStateViews();
+          return;
+        }
+
+        try {
+          if (editId) {
+            await updateDoc(doc(db, "artifacts", appId, "public", "data", "menu", editId), payload);
+            showToast(`Updated "${payload.name}"`, "success");
+          } else {
+            await addDoc(menuColPath(), payload);
+            showToast(`Added "${payload.name}"`, "success");
+          }
+          resetMenuForm();
+        } catch (err) {
+          showToast("Failed to save product: " + err.message, "error");
+        }
+      });
+    }
+
+    async function initApp() {
+      state.doughRecipe = loadDoughRecipe();
+      bindEvents();
+      syncInputsFromState();
+      renderDoughCalculator();
+      switchTab("order");
+
+      const hideLoading = () => {
+        const el = document.getElementById("loading-overlay");
+        el.style.opacity = "0";
+        setTimeout(() => el.classList.add("hidden"), 300);
+      };
+
+      if (!firebaseConfig) {
+        activateLocalFallback("Local Mode");
+        hideLoading();
+        return;
+      }
+
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+
+        onSnapshot(
+          menuColPath(),
+          async (snap) => {
+            setCloudSyncedStatus();
+            if (snap.empty && !seededOnce) {
+              seededOnce = true;
+              try {
+                for (const item of OFFICIAL_MENU_SEED) await addDoc(menuColPath(), item);
+              } catch (seedErr) {}
+              return;
+            }
+            state.menu = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            renderCategoryPicker();
+            if (state.activeTab === "menu") renderMenuManagement();
+            hideLoading();
+          },
+          (err) => {
+            console.error("Menu snapshot error:", err);
+            activateLocalFallback("Local Mode");
+            showToast("Using Local Mode (check Firestore rules for sync).", "warning");
+            hideLoading();
+          }
+        );
+
+        onSnapshot(
+          ordersColPath(),
+          (snap) => {
+            setCloudSyncedStatus();
+            state.orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            if (!state.editingOrderId && state.cart.length === 0) {
+              state.receiptNo = getNextReceiptNumber();
+              document.getElementById("receipt-no-input").value = state.receiptNo;
+            }
+            renderOrderUI();
+            if (state.activeTab === "history") renderHistory();
+            if (state.activeTab === "dashboard") renderDashboard();
+          },
+          (err) => {
+            console.error("Orders snapshot error:", err);
+            activateLocalFallback("Local Mode");
+          }
+        );
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        activateLocalFallback("Local Mode");
+        showToast("Cloud auth unavailable; running in Local Mode.", "warning");
+        hideLoading();
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
